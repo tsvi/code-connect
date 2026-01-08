@@ -80,6 +80,28 @@ curl -sS https://raw.githubusercontent.com/chvolkmann/code-connect/main/bash/uni
 
 Deletes the aliases from `~/.bashrc` and removes the folder `~/.code-connect`
 
+### Tcsh
+
+#### Installing & Updating
+
+With [`tcsh/install.tcsh`](./tcsh/install.tcsh)
+
+```tcsh
+curl -sS https://raw.githubusercontent.com/chvolkmann/code-connect/main/tcsh/install.tcsh | tcsh
+```
+
+This downloads [`code_connect.py`](./bin/code_connect.py) along with two scripts and sets up aliases in your `.tcshrc` for you. See [`tcsh/code.tcsh`](./tcsh/code.tcsh) and [`tcsh/code-connect.tcsh`](./tcsh/code-connect.tcsh)
+
+#### Uninstalling
+
+With [`tcsh/uninstall.tcsh`](./tcsh/uninstall.tcsh)
+
+```tcsh
+curl -sS https://raw.githubusercontent.com/chvolkmann/code-connect/main/tcsh/uninstall.tcsh | tcsh
+```
+
+Deletes the aliases from `~/.tcshrc` and removes the folder `~/.code-connect`
+
 ## Usage
 
 Use `code` as you would normally!
