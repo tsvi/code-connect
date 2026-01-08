@@ -22,8 +22,8 @@ RUN_DIR = Path(f"/run/user/{os.getuid()}")
 VSCODE_IPC_SOCKET_PATTERN = "vscode-ipc-*.sock"
 """Pattern for VSCode IPC sockets"""
 
-VSCODE_HOME = Path.home() / ".vscode-server"
-"""Path to the VSCode server directory"""
+DEFAULT_VSCODE_HOME = Path.home() / ".vscode-server"
+"""Default path to the VSCode server directory"""
 
 VSCODE_CODE_BIN_PATTERN = "cli/servers/Stable-*/server/bin/remote-cli/code"
 """Pattern for the VSCode code binary"""
@@ -32,6 +32,8 @@ MAX_SOCKET_IDLE_TIME_SECS: float = 4 * 60 * 60
 """
 Time in seconds after which IPC sockets will be considered stale and ignored.
 """
+
+_vscode_home_cache: Path | None = None
 
 
 def fail(*msgs: str, retcode: int = 1) -> NoReturn:
@@ -61,6 +63,44 @@ def sort_by_access_timestamp(paths: Iterable[Path]) -> list[tuple[float, Path]]:
     return sorted([(p.stat().st_atime, p) for p in paths], reverse=True)
 
 
+def get_vscode_home() -> Path:
+    """
+    Returns the path to the VSCode server directory.
+    
+    Attempts to detect the vscode-server location dynamically by running
+    `code --locate-shell-integration-path bash`. Falls back to the default
+    ~/.vscode-server if detection fails.
+    """
+    global _vscode_home_cache
+    
+    if _vscode_home_cache is not None:
+        return _vscode_home_cache
+    
+    try:
+        # Try to locate vscode-server by running code --locate-shell-integration-path
+        proc = sp.run(
+            ["code", "--locate-shell-integration-path", "bash"],
+            stdout=sp.PIPE,
+            stderr=sp.PIPE,
+            text=True,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            # Example output: /home/user/.vscode-server/bin/<hash>/out/vs/workbench/contrib/terminal/common/scripts/shellIntegration-bash.sh
+            # We need to extract the vscode-server directory (the part before /bin/)
+            shell_integration_path = Path(proc.stdout.strip())
+            # Walk up the path to find the vscode-server directory
+            for parent in shell_integration_path.parents:
+                if parent.name in ("bin", "cli"):
+                    _vscode_home_cache = parent.parent
+                    return _vscode_home_cache
+    except (FileNotFoundError, OSError):
+        pass
+    
+    # Fall back to default location
+    _vscode_home_cache = DEFAULT_VSCODE_HOME
+    return _vscode_home_cache
+
+
 def get_next_open_socket(socks: Iterable[Path]) -> Path:
     """Iterates over the list and returns the first socket that is listening."""
     try:
@@ -76,20 +116,21 @@ def get_next_open_socket(socks: Iterable[Path]) -> Path:
 
 def get_code_bin() -> Path:
     """Returns the path to the most recently accessed code executable."""
-    possible_code_bins = [f for f in VSCODE_HOME.glob(VSCODE_CODE_BIN_PATTERN) if f.is_file()]
+    vscode_home = get_vscode_home()
+    possible_code_bins = [f for f in vscode_home.glob(VSCODE_CODE_BIN_PATTERN) if f.is_file()]
     if not possible_code_bins:
         fail(
             "No VS Code remote-cli detected!",
             "",
             "Please connect to this machine through a remote SSH session and try again.",
-            "Afterwards there should exist a folder under ~/.vscode-server/cli/servers/",
+            f"Afterwards there should exist a folder under {vscode_home}/cli/servers/",
         )
 
     if len(possible_code_bins) == 0:
         fail(
             "Could not find suitable executable for VS Code",
             "",
-            f"Searched: {VSCODE_HOME / VSCODE_CODE_BIN_PATTERN}",
+            f"Searched: {vscode_home / VSCODE_CODE_BIN_PATTERN}",
         )
 
     # select the binary that was most recently accessed
